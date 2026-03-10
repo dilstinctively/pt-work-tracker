@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PT Workday Tracker</title>
+<style>
+body{
+font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+background:#f4f6fb;
+margin:0;
+padding:14px;
+color:#111
+}
+.container{
+max-width:640px;
+margin:auto;
+background:white;
+padding:18px;
+border-radius:18px;
+box-shadow:0 10px 25px rgba(0,0,0,0.08)
+}
+h1{
+font-size:20px;
+margin-bottom:4px
+}
+.subtitle{
+font-size:13px;
+opacity:.7
+}
+.card{
+background:#f1f4f9;
+border-radius:14px;
+padding:14px;
+margin-top:12px
+}
+.label{
+font-size:12px;
+opacity:.7;
+margin-bottom:4px
+}
+.time{
+font-size:20px;
+font-weight:600
+}
+.big{
+font-size:26px
+}
+.progress{
+height:14px;
+background:#e3e7f0;
+border-radius:10px;
+margin-top:10px;
+overflow:hidden
+}
+.bar{
+height:100%;
+width:0%
+}
+.buttons{
+display:flex;
+gap:8px;
+margin-top:10px
+}
+button{
+flex:1;
+padding:10px;
+border-radius:10px;
+border:none;
+font-size:15px;
+font-weight:500
+}
+.start{background:#111;color:white}
+.stop{background:#888;color:white}
+.reset{background:#d9534f;color:white}
+.warn{
+margin-top:8px;
+font-size:13px;
+font-weight:500
+}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>PT Workday Tracker</h1>
+<div class="subtitle">Hubstaff 10h limit based on Pacific Time</div>
+
+<div class="card">
+<div class="label">Your Local Time</div>
+<div class="time" id="localTime"></div>
+</div>
+
+<div class="card">
+<div class="label">Pacific Time (System Time)</div>
+<div class="time" id="ptTime"></div>
+</div>
+
+<div class="card">
+<div class="label">Next PT Reset (12:00 AM PT)</div>
+<div class="time" id="resetTime"></div>
+<div class="warn" id="countdown"></div>
+</div>
+
+<div class="card">
+<div class="label">Tracked Work Today</div>
+<div class="time big" id="worked">0h 0m</div>
+<div class="progress"><div class="bar" id="bar"></div></div>
+
+<div class="buttons">
+<button class="start" onclick="startWork()">Start</button>
+<button class="stop" onclick="stopWork()">Stop</button>
+<button class="reset" onclick="resetWork()">Reset</button>
+</div>
+
+<div class="warn" id="warning"></div>
+</div>
+</div>
+
+<script>
+let startTime=null
+let workedMs=0
+let alertShown=false
+
+function getPTDateKey(){
+const now=new Date()
+const pt=new Date(now.toLocaleString("en-US",{timeZone:"America/Los_Angeles"}))
+return pt.getFullYear()+"-"+(pt.getMonth()+1)+"-"+pt.getDate()
+}
+
+function saveData(){
+localStorage.setItem("workedMs",workedMs)
+localStorage.setItem("ptDay",getPTDateKey())
+}
+
+function loadData(){
+const savedDay=localStorage.getItem("ptDay")
+const today=getPTDateKey()
+
+if(savedDay===today){
+workedMs=parseInt(localStorage.getItem("workedMs")||0)
+}else{
+workedMs=0
+saveData()
+}
+}
+
+function autoResetCheck(){
+const savedDay=localStorage.getItem("ptDay")
+const today=getPTDateKey()
+
+if(savedDay!==today){
+workedMs=0
+startTime=null
+alertShown=false
+saveData()
+}
+}
+
+function updateClocks(){
+const now=new Date()
+
+document.getElementById("localTime").innerText=now.toLocaleString()
+
+const pt=new Date(now.toLocaleString("en-US",{timeZone:"America/Los_Angeles"}))
+document.getElementById("ptTime").innerText=pt.toLocaleString()
+
+let reset=new Date(pt)
+reset.setHours(24,0,0,0)
+
+const diff=reset-pt
+
+const h=Math.floor(diff/3600000)
+const m=Math.floor((diff%3600000)/60000)
+
+const resetLocal=new Date(now.getTime()+diff)
+
+document.getElementById("resetTime").innerText=resetLocal.toLocaleString()
+document.getElementById("countdown").innerText="Reset in "+h+"h "+m+"m"
+}
+
+function startWork(){
+if(!startTime){
+startTime=Date.now()
+}
+}
+
+function stopWork(){
+if(startTime){
+workedMs+=Date.now()-startTime
+startTime=null
+saveData()
+}
+}
+
+function resetWork(){
+startTime=null
+workedMs=0
+alertShown=false
+saveData()
+updateWorked()
+}
+
+function updateWorked(){
+let total=workedMs
+if(startTime) total+=Date.now()-startTime
+
+const h=Math.floor(total/3600000)
+const m=Math.floor((total%3600000)/60000)
+
+document.getElementById("worked").innerText=h+"h "+m+"m"
+
+const percent=Math.min(total/36000000*100,100)
+const bar=document.getElementById("bar")
+bar.style.width=percent+"%"
+
+if(percent>=100){
+bar.style.background="#ff4d4d"
+}else if(percent>=80){
+bar.style.background="#ffaa00"
+}else{
+bar.style.background="#4caf50"
+}
+
+if(total>=34200000 && !alertShown){
+alertShown=true
+alert("Warning: You reached 9h30 of work today.")
+document.getElementById("warning").innerText="⚠ 9h30 reached — consider stopping soon."
+}
+
+saveData()
+}
+
+loadData()
+
+setInterval(()=>{
+autoResetCheck()
+updateClocks()
+updateWorked()
+},1000)
+
+updateClocks()
+updateWorked()
+</script>
+</body>
+</html>
